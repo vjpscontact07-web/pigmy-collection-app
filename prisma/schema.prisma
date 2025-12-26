@@ -1,0 +1,100 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  AGENT
+  ADMIN
+}
+
+enum SyncStatus {
+  PENDING
+  SYNCED
+  FAILED
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String   // bcrypt hashed
+  role      Role     @default(AGENT)
+  agentId   String?  @unique // Unique ID for agents (e.g., "AGT001")
+  name      String
+  phone     String?
+  commissionPercentage Float @default(0) // Commission percentage for agents
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  customers   Customer[]
+  collections Collection[]
+  commissions CommissionRule[]
+
+  @@index([email])
+  @@index([agentId])
+}
+
+model Customer {
+  id        String   @id @default(cuid())
+  name      String
+  mobile    String   // Phone number for WhatsApp/SMS
+  address   String?
+  agentId   String   // Foreign key to User (agent)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  agent       User         @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  collections Collection[]
+
+  @@index([agentId])
+  @@index([mobile])
+}
+
+model Collection {
+  id         String     @id @default(cuid())
+  customerId String
+  agentId    String
+  amount     Float
+  date       DateTime   @default(now())
+  remark     String?
+  syncStatus SyncStatus @default(SYNCED) // For offline tracking
+  localId    String?    // Local IndexedDB ID for offline entries
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  // Relations
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  agent    User     @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@index([agentId])
+  @@index([date])
+  @@index([syncStatus])
+}
+
+model CommissionRule {
+  id              String   @id @default(cuid())
+  agentId         String
+  percentage      Float    // Commission percentage
+  effectiveFrom   DateTime @default(now())
+  effectiveTo     DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  agent User @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([agentId])
+  @@index([effectiveFrom])
+}
